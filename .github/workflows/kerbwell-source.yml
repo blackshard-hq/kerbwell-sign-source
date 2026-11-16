@@ -29,12 +29,12 @@ concurrency:
   group: kerbwell-source-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Runner: the jobs that need no docker daemon (platform_tests, source_check_negative) read the repository variable
-# RUNNER: a self-hosted pool label while the hosted-minutes budget is spent, a hosted label as overflow; unset =
-# ubuntu-latest. The pool refuses a job without a container, so there each runs in a pinned node image (the
-# `container:` expression, empty on a hosted runner). image_tests, source_gate_build and publish_source drive the
-# runner's own docker daemon (sibling containers on the host network, host-path binds, buildx) and stay on
-# ubuntu-latest.
+# Runner: the jobs that need no docker daemon (platform_tests, source_check_negative) run on the self-hosted
+# kerbwell-sign pool: the repository variable RUNNER, or the same pool when RUNNER is unset. The pool refuses a job without a
+# container, so there each runs in a pinned node image (the `container:` expression, empty on a hosted runner).
+# Bot code: a Dependabot pull request, a run Dependabot starts and a run on a dependabot/
+# branch go to a GitHub-hosted ubuntu-24.04 runner with no container, so code a bot proposes never executes on a
+# Black Shard host. image_tests, source_gate_build and publish_source stay GitHub-hosted on ubuntu-24.04 (reasons on each job; ubuntu-latest moved to 26.04, which Playwright chromium does not support).
 env:
   GITLEAKS_VERSION: '8.30.1'
   GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
@@ -43,8 +43,8 @@ env:
 jobs:
   platform_tests:
     name: Kerbwell platform tests
-    runs-on: ${{ fromJSON(vars.RUNNER || '["ubuntu-latest"]') }}
-    container: ${{ contains(vars.RUNNER || '', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 2 --memory 3g --memory-swap 3g --pids-limit 4096"}') || '' }}
+    runs-on: ${{ fromJSON((github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && '["ubuntu-24.04"]' || vars.RUNNER || '["self-hosted","kerbwell-sign"]') }}
+    container: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && contains(vars.RUNNER || '["self-hosted","kerbwell-sign"]', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 2 --memory 3g --memory-swap 3g --pids-limit 4096"}') || '' }}
     timeout-minutes: 20
     # bash, as on a hosted runner: a job container's default shell is sh
     defaults:
@@ -96,7 +96,8 @@ jobs:
   # auto-submitted assertion POST, the prompt=login re-entry and a minimal OIDC provider).
   image_tests:
     name: Bootstrap and host lock against the image
-    runs-on: ubuntu-latest
+    # Stays hosted: buildx, sibling containers on the host network and sudo need a docker daemon and root the pool lacks.
+    runs-on: ubuntu-24.04
     steps:
       # The image build and npm ci together do not fit the runner's free disk otherwise.
       - name: Free runner disk
@@ -210,8 +211,8 @@ jobs:
 
   source_check_negative:
     name: Source check refuses a private commit
-    runs-on: ${{ fromJSON(vars.RUNNER || '["ubuntu-latest"]') }}
-    container: ${{ contains(vars.RUNNER || '', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 1 --memory 1g --memory-swap 1g --pids-limit 512"}') || '' }}
+    runs-on: ${{ fromJSON((github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && '["ubuntu-24.04"]' || vars.RUNNER || '["self-hosted","kerbwell-sign"]') }}
+    container: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && contains(vars.RUNNER || '["self-hosted","kerbwell-sign"]', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 1 --memory 1g --memory-swap 1g --pids-limit 512"}') || '' }}
     timeout-minutes: 10
     # bash, as on a hosted runner: a job container's default shell is sh
     defaults:
@@ -233,7 +234,8 @@ jobs:
 
   source_gate_build:
     name: Image build refuses a missing or private source URL
-    runs-on: ubuntu-latest
+    # Stays hosted: docker buildx builds need a docker daemon the pool's job containers do not get.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -277,7 +279,8 @@ jobs:
     name: Publish source, then build the image
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: [platform_tests, image_tests, source_check_negative, source_gate_build]
-    runs-on: ubuntu-latest
+    # Stays hosted: reads the mirror deploy key, which never goes to a pool that runs pull-request code, and builds with docker.
+    runs-on: ubuntu-24.04
     outputs:
       source_url: ${{ steps.release.outputs.source_url }}
     steps:
