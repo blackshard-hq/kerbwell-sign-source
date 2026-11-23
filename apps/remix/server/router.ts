@@ -29,11 +29,14 @@ import { brandRoute } from './api/brand/brand';
 import { downloadRoute } from './api/download/download';
 import { filesRoute } from './api/files/files';
 import { kerbwellGatePageGuard, kerbwellGateRequestStore, kerbwellGateRoute } from './api/kerbwell-gate';
+import { apiTokenFirst } from './api-token-first';
 import { type AppContext, appContext } from './context';
 import { appMiddleware, internalApiHostLock } from './middleware';
+import { publicSurfaceLock } from './public-surface-lock';
 import { securityHeadersMiddleware } from './security-headers';
 import { openApiTrpcServerHandler } from './trpc/hono-trpc-open-api';
 import { reactRouterTrpcServer } from './trpc/hono-trpc-remix';
+import { trpcBodyLimit } from './trpc-body-limit';
 
 // Re-export so the rollup build (entry: server/router.ts) bundles
 // load-context.ts. server/main.js imports getLoadContext from the rolled-up
@@ -75,6 +78,13 @@ app.use(appContext);
 app.use(securityHeadersMiddleware);
 
 /**
+ * Kerbwell: no public sign-in or dashboard when KERBWELL_PUBLIC_SIGNIN_REDIRECT is set
+ * (public-surface-lock.ts). Runs after the security headers so the redirect carries HSTS, and
+ * before any page or session work.
+ */
+app.use('*', publicSurfaceLock);
+
+/**
  * RR7 app middleware.
  */
 app.use('*', appMiddleware);
@@ -108,6 +118,11 @@ app.route('/', brandRoute);
 // rate limits so a public probe costs no database write.
 app.use('*', internalApiHostLock);
 
+// Kerbwell: on the public host the document API checks the API token before the route parses
+// anything, and the OpenAPI documents are not served (api-token-first.ts). Off unless
+// KERBWELL_PUBLIC_SIGNIN_REDIRECT is set.
+app.use('*', apiTokenFirst);
+
 // Apply cors and rate limits to API routes.
 app.use(`/api/v1/*`, cors());
 app.use('/api/v1/*', apiV1RateLimitMiddleware);
@@ -137,6 +152,8 @@ app.route('/api/csc', csc);
 app.route('/api/v1', tsRestHonoApp);
 app.use('/api/jobs/*', jobsClient.getApiHandler());
 
+// Kerbwell: a size cap on tRPC bodies before zod sees them (trpc-body-limit.ts).
+app.use('/api/trpc/*', trpcBodyLimit);
 app.use('/api/trpc/*', trpcRateLimitMiddleware);
 app.use('/api/trpc/*', reactRouterTrpcServer);
 

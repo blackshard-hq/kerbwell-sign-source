@@ -1,6 +1,30 @@
 version: 2
 
+# Kerbwell Sign. Alerts track the root package-lock.json, which is what every image is built
+# from (docker/Dockerfile runs npm ci on the pruned root lockfile), and the Docker base image.
+# Version-update pull requests stay off (limit 0): security alerts and security updates are
+# what this file is for, and they run whatever the limit says.
 updates:
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'daily'
+    target-branch: 'main'
+    labels:
+      - 'npm dependencies'
+      - 'security'
+    open-pull-requests-limit: 0
+
+  - package-ecosystem: 'docker'
+    directory: '/docker'
+    schedule:
+      interval: 'weekly'
+    target-branch: 'main'
+    labels:
+      - 'docker'
+      - 'security'
+    open-pull-requests-limit: 0
+
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
@@ -9,14 +33,4 @@ updates:
     labels:
       - 'ci dependencies'
       - 'ci'
-    open-pull-requests-limit: 0
-
-  - package-ecosystem: 'npm'
-    directory: '/apps/web'
-    schedule:
-      interval: 'weekly'
-    target-branch: 'main'
-    labels:
-      - 'npm dependencies'
-      - 'frontend'
     open-pull-requests-limit: 0
