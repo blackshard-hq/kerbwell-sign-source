@@ -1,3 +1,5 @@
+# Lean estate 11 Dec 2026 (PROP-7805): monthly, grouped, 7-day cooldown (jetstone shape); security updates
+# are not held by the cooldown. Patch/minor groups merge once hosted CI is green (dependabot-train).
 version: 2
 
 # Kerbwell Sign. Alerts track the root package-lock.json, which is what every image is built
@@ -8,29 +10,53 @@ updates:
   - package-ecosystem: 'npm'
     directory: '/'
     schedule:
-      interval: 'daily'
+      interval: 'monthly'
     target-branch: 'main'
     labels:
       - 'npm dependencies'
       - 'security'
+      - monthly-bump
     open-pull-requests-limit: 0
 
+    groups:
+      npm:
+        applies-to: version-updates
+        patterns: ['*']
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
   - package-ecosystem: 'docker'
     directory: '/docker'
     schedule:
-      interval: 'weekly'
+      interval: 'monthly'
     target-branch: 'main'
     labels:
       - 'docker'
       - 'security'
+      - monthly-bump
     open-pull-requests-limit: 0
 
+    groups:
+      docker-docker:
+        applies-to: version-updates
+        patterns: ['*']
+      docker-docker-security:
+        applies-to: security-updates
+        patterns: ['*']
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
-      interval: 'weekly'
+      interval: 'monthly'
     target-branch: 'main'
     labels:
       - 'ci dependencies'
       - 'ci'
+      - monthly-bump
     open-pull-requests-limit: 0
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns: ['*']
+      github-actions-security:
+        applies-to: security-updates
+        patterns: ['*']
