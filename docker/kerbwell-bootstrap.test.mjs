@@ -21,7 +21,7 @@ const SERVER_ROOT = process.env.KERBWELL_ESIGN_SERVER_ROOT || join(HERE, 'build/
 
 const WEBHOOK_SECRET = randomBytes(24).toString('hex');
 const ENV = {
-  KERBWELL_ESIGN_ADMIN_EMAIL: 'esign-admin@example.com',
+  KERBWELL_ESIGN_ADMIN_EMAIL: 'esign-admin@blackshard.com.au',
   KERBWELL_ESIGN_ADMIN_PASSWORD: randomBytes(18).toString('base64url'),
   KERBWELL_ESIGN_WEBHOOK_URL:
     'https://kerbwell-staff.internal.test.australiaeast.azurecontainerapps.io/api/integrations/esign/webhook',

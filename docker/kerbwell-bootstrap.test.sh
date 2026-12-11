@@ -6,7 +6,7 @@
 # test passes. Containers are named scratch-kw-boot-*; the database password is random and
 # passed through the environment, never on a command line.
 #
-#   DOCKER (default docker) runs the docker CLI; set it where docker is reached through a wrapper.
+#   DOCKER (default docker) runs the docker CLI; on builder-01 use DOCKER="bs-dock scratch".
 #   PG_IMAGE (default postgres:16-alpine) is the throwaway database image.
 set -euo pipefail
 

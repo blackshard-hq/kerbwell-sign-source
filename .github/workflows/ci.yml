@@ -11,10 +11,11 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
-# Runner: the self-hosted kerbwell-sign pool: the repository variable RUNNER, or the same pool when RUNNER is
-# unset. The pool refuses a job without a container, so there
+# Runner: the builder-01 kerbwell-sign pool (Kane 17 Nov 2026: Kerbwell CI on builder-01): the repository variable
+# RUNNER, written by the overflow controller in /opt/blackshard/infra/gh-runners/overflow with hosted overflow off
+# for this repository, and the same pool when RUNNER is unset. The pool refuses a job without a container, so there
 # the job runs in a pinned node image (the `container:` expression, empty on a hosted runner).
-# Bot code: a Dependabot pull request, a run Dependabot starts and a run on a dependabot/
+# Bot code (as jetstone D-1900): a Dependabot pull request, a run Dependabot starts and a run on a dependabot/
 # branch go to a GitHub-hosted ubuntu-24.04 runner with no container, so code a bot proposes never executes on a
 # Black Shard host.
 # The image compile check lives in kerbwell-source.yml (image_tests builds the same `unpublished` target on every
@@ -22,8 +23,8 @@ concurrency:
 jobs:
   build_app:
     name: Build App
-    runs-on: ${{ fromJSON((github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && '["ubuntu-24.04"]' || vars.RUNNER || '["self-hosted","kerbwell-sign"]') }}
-    container: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && contains(vars.RUNNER || '["self-hosted","kerbwell-sign"]', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 4 --memory 10g --memory-swap 10g --pids-limit 4096"}') || '' }}
+    runs-on: ${{ fromJSON((github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && '["ubuntu-24.04"]' || vars.RUNNER || '["self-hosted","builder-01","kerbwell-sign"]') }}
+    container: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && contains(vars.RUNNER || '["self-hosted","builder-01","kerbwell-sign"]', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 4 --memory 10g --memory-swap 10g --pids-limit 4096"}') || '' }}
     timeout-minutes: 45
     # bash, as on a hosted runner: a job container's default shell is sh
     defaults:

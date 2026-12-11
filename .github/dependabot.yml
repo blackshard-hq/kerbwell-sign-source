@@ -2,47 +2,7 @@
 # are not held by the cooldown. Patch/minor groups merge once hosted CI is green (dependabot-train).
 version: 2
 
-# Kerbwell Sign. Alerts track the root package-lock.json, which is what every image is built
-# from (docker/Dockerfile runs npm ci on the pruned root lockfile), and the Docker base image.
-# Version-update pull requests stay off (limit 0): security alerts and security updates are
-# what this file is for, and they run whatever the limit says.
 updates:
-  - package-ecosystem: 'npm'
-    directory: '/'
-    schedule:
-      interval: 'monthly'
-    target-branch: 'main'
-    labels:
-      - 'npm dependencies'
-      - 'security'
-      - monthly-bump
-    open-pull-requests-limit: 0
-
-    groups:
-      npm:
-        applies-to: version-updates
-        patterns: ['*']
-      npm-security:
-        applies-to: security-updates
-        patterns: ['*']
-  - package-ecosystem: 'docker'
-    directory: '/docker'
-    schedule:
-      interval: 'monthly'
-    target-branch: 'main'
-    labels:
-      - 'docker'
-      - 'security'
-      - monthly-bump
-    open-pull-requests-limit: 0
-
-    groups:
-      docker-docker:
-        applies-to: version-updates
-        patterns: ['*']
-      docker-docker-security:
-        applies-to: security-updates
-        patterns: ['*']
   - package-ecosystem: 'github-actions'
     directory: '/'
     schedule:
@@ -53,10 +13,28 @@ updates:
       - 'ci'
       - monthly-bump
     open-pull-requests-limit: 0
+
     groups:
       github-actions:
         applies-to: version-updates
         patterns: ['*']
       github-actions-security:
+        applies-to: security-updates
+        patterns: ['*']
+  - package-ecosystem: 'npm'
+    directory: '/apps/web'
+    schedule:
+      interval: 'monthly'
+    target-branch: 'main'
+    labels:
+      - 'npm dependencies'
+      - 'frontend'
+      - monthly-bump
+    open-pull-requests-limit: 0
+    groups:
+      npm-apps-web:
+        applies-to: version-updates
+        patterns: ['*']
+      npm-apps-web-security:
         applies-to: security-updates
         patterns: ['*']

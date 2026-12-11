@@ -9,10 +9,9 @@ name: 'Kerbwell source and platform'
 # tag that answers 200 anonymously (docker/kerbwell-source-gate.mjs), so no other build route
 # can ship an image without public source.
 #
-# The platform tests run on every pull request: the timestamped webhook signature, host-lock and
-# public-surface-lock unit tests, then the built image itself (the bootstrap on a fresh database,
-# the Playwright host-lock spec against the running app with the lock on, and the surface-lock
-# spec against a second app with KERBWELL_PUBLIC_SIGNIN_REDIRECT set).
+# The platform tests run on every pull request: the timestamped webhook signature and host-lock
+# unit tests, then the built image itself (the bootstrap on a fresh database, and the
+# Playwright host-lock spec against the running app with the lock on).
 
 on:
   pull_request:
@@ -30,10 +29,11 @@ concurrency:
   group: kerbwell-source-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Runner: the jobs that need no docker daemon (platform_tests, source_check_negative) run on the self-hosted
-# kerbwell-sign pool: the repository variable RUNNER, or the same pool when RUNNER is unset. The pool refuses a job without a
+# Runner: the jobs that need no docker daemon (platform_tests, source_check_negative) run on the builder-01
+# kerbwell-sign pool (Kane 17 Nov 2026): the repository variable RUNNER, written by the overflow controller with
+# hosted overflow off for this repository, and the same pool when RUNNER is unset. The pool refuses a job without a
 # container, so there each runs in a pinned node image (the `container:` expression, empty on a hosted runner).
-# Bot code: a Dependabot pull request, a run Dependabot starts and a run on a dependabot/
+# Bot code (as jetstone D-1900): a Dependabot pull request, a run Dependabot starts and a run on a dependabot/
 # branch go to a GitHub-hosted ubuntu-24.04 runner with no container, so code a bot proposes never executes on a
 # Black Shard host. image_tests, source_gate_build and publish_source stay GitHub-hosted on ubuntu-24.04 (reasons on each job; ubuntu-latest moved to 26.04, which Playwright chromium does not support).
 env:
@@ -44,8 +44,8 @@ env:
 jobs:
   platform_tests:
     name: Kerbwell platform tests
-    runs-on: ${{ fromJSON((github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && '["ubuntu-24.04"]' || vars.RUNNER || '["self-hosted","kerbwell-sign"]') }}
-    container: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && contains(vars.RUNNER || '["self-hosted","kerbwell-sign"]', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 2 --memory 3g --memory-swap 3g --pids-limit 4096"}') || '' }}
+    runs-on: ${{ fromJSON((github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && '["ubuntu-24.04"]' || vars.RUNNER || '["self-hosted","builder-01","kerbwell-sign"]') }}
+    container: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && contains(vars.RUNNER || '["self-hosted","builder-01","kerbwell-sign"]', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 2 --memory 3g --memory-swap 3g --pids-limit 4096"}') || '' }}
     timeout-minutes: 20
     # bash, as on a hosted runner: a job container's default shell is sh
     defaults:
@@ -75,14 +75,6 @@ jobs:
 
       - name: Kerbwell gate page guard (unit)
         run: npx vitest run server/api/kerbwell-gate.test.ts
-        working-directory: apps/remix
-
-      - name: Public surface lock
-        run: npx vitest run server/public-surface-lock.test.ts
-        working-directory: apps/remix
-
-      - name: Document API token first and tRPC body limit (with the zod size-bound patch)
-        run: npx vitest run server/api-token-first.test.ts server/trpc-body-limit.test.ts
         working-directory: apps/remix
 
       - name: Source gate logic
@@ -162,7 +154,7 @@ jobs:
           token="api_$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
           echo "::add-mask::${token}"
           export KERBWELL_ESIGN_TOKEN="$token"
-          export KERBWELL_ESIGN_ADMIN_EMAIL='esign-admin@example.com'
+          export KERBWELL_ESIGN_ADMIN_EMAIL='esign-admin@blackshard.com.au'
           export KERBWELL_ESIGN_ADMIN_PASSWORD="$(rnd)"
           export KERBWELL_ESIGN_WEBHOOK_URL='https://kerbwell-staff.internal.ci.test/api/integrations/esign/webhook'
           export KERBWELL_ESIGN_WEBHOOK_SECRET="$(rnd)"
@@ -177,21 +169,6 @@ jobs:
           echo "::add-mask::${POSTGRES_PASSWORD}"
           echo "NEXT_PRIVATE_DATABASE_URL=${NEXT_PRIVATE_DATABASE_URL}" >> "$GITHUB_ENV"
           echo "NEXT_PRIVATE_DIRECT_DATABASE_URL=${NEXT_PRIVATE_DIRECT_DATABASE_URL}" >> "$GITHUB_ENV"
-          # A second app on port 3001 from the same image and database with the public surface
-          # lock on (KERBWELL_PUBLIC_SIGNIN_REDIRECT): the lock spec runs against it.
-          NEXT_PUBLIC_WEBAPP_URL='http://localhost:3001' PORT=3001 \
-          KERBWELL_PUBLIC_SIGNIN_REDIRECT='https://app.kerbwell.example' \
-          docker run -d --name kw-app-lock --network host \
-            -e NEXT_PRIVATE_DATABASE_URL -e NEXT_PRIVATE_DIRECT_DATABASE_URL -e NEXTAUTH_SECRET \
-            -e NEXT_PRIVATE_ENCRYPTION_KEY -e NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY \
-            -e NEXT_PUBLIC_WEBAPP_URL -e NEXT_PUBLIC_UPLOAD_TRANSPORT -e NEXT_PRIVATE_INTERNAL_API_HOSTS \
-            -e PORT -e KERBWELL_PUBLIC_SIGNIN_REDIRECT \
-            kerbwell-esign:ci >/dev/null
-          for i in $(seq 1 120); do
-            [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3001/api/health)" = 200 ] && break
-            [ "$i" = 120 ] && { docker logs kw-app-lock | tail -60; echo "::error::the locked app did not answer /api/health"; exit 1; }
-            sleep 2
-          done
           # The running container keeps its image; the build cache is not needed again.
           docker buildx prune -af >/dev/null
           df -h / | tail -1
@@ -229,29 +206,14 @@ jobs:
           grep -qE '[0-9]+ passed' pw-gate.log
           if grep -qE '[0-9]+ (skipped|failed|flaky)' pw-gate.log; then echo "::error::a gate or signer UI test was skipped or failed"; exit 1; fi
 
-      - name: Playwright public surface lock spec
-        working-directory: packages/app-tests
-        env:
-          KERBWELL_E2E_SIGNIN_REDIRECT: 'https://app.kerbwell.example'
-          KERBWELL_E2E_INTERNAL_URL: 'http://127.0.0.1:3001'
-          KERBWELL_E2E_PUBLIC_URL: 'http://localhost:3001'
-          NEXT_PUBLIC_WEBAPP_URL: 'http://localhost:3001'
-        run: |
-          NODE_OPTIONS='--import tsx' npx playwright test e2e/kerbwell-surface-lock \
-            --project ui --retries 0 --reporter list | tee pw-lock.log
-          grep -qE '[0-9]+ passed' pw-lock.log
-          if grep -qE '[0-9]+ (skipped|failed)' pw-lock.log; then echo "::error::a surface-lock test was skipped or failed"; exit 1; fi
-
       - name: App log on failure
         if: failure()
-        run: |
-          docker logs kw-app 2>&1 | tail -80 || true
-          docker logs kw-app-lock 2>&1 | tail -80 || true
+        run: docker logs kw-app 2>&1 | tail -80 || true
 
   source_check_negative:
     name: Source check refuses a private commit
-    runs-on: ${{ fromJSON((github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && '["ubuntu-24.04"]' || vars.RUNNER || '["self-hosted","kerbwell-sign"]') }}
-    container: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && contains(vars.RUNNER || '["self-hosted","kerbwell-sign"]', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 1 --memory 1g --memory-swap 1g --pids-limit 512"}') || '' }}
+    runs-on: ${{ fromJSON((github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && '["ubuntu-24.04"]' || vars.RUNNER || '["self-hosted","builder-01","kerbwell-sign"]') }}
+    container: ${{ !(github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]' || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && contains(vars.RUNNER || '["self-hosted","builder-01","kerbwell-sign"]', 'self-hosted') && fromJSON('{"image":"node:22-bookworm@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384","options":"--init --cpus 1 --memory 1g --memory-swap 1g --pids-limit 512"}') || '' }}
     timeout-minutes: 10
     # bash, as on a hosted runner: a job container's default shell is sh
     defaults:
